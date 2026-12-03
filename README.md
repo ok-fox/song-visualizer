@@ -4,9 +4,9 @@ A small, fully client-side music visualizer. Drop in an MP3, pick a file, or use
 
 Three modes:
 
-- **Field** — thin frequency marks and a held peak
-- **Trace** — one waveform line
-- **Halo** — a ring of the same signal around a dark core
+- **Field** — frequency columns in perspective
+- **Trace** — a waveform ribbon in space
+- **Halo** — a wireframe solid driven by the spectrum
 
 ## Run it
 
@@ -42,4 +42,5 @@ Vercel’s Vite preset detects this repo, runs `npm run build`, and publishes `d
 - **Play / Pause** and the seek bar control the current file. Space does the same when focus is not in the seek bar.
 - **Choose MP3** or drag-and-drop replaces the current track.
 - **Mic** uses `getUserMedia` as the analyser source. The microphone is not sent anywhere. Seeking is disabled while it is live, and the mic is not played back through the speakers.
-- **Field**, **Trace**, and **Halo** switch the drawing mode.
+- The three icons at the top right switch Field, Trace, and Halo.
+- The bottom controls are buttons: play, the housed example, a file, the microphone, loop, and a credit.

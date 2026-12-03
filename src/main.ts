@@ -25,6 +25,8 @@ const now = required<HTMLElement>("#now");
 const status = required<HTMLElement>("#status");
 const drop = required<HTMLElement>("#drop");
 const modeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+const infoButton = required<HTMLButtonElement>("#info");
+const credit = required<HTMLElement>("#credit");
 
 let seeking = false;
 
@@ -37,7 +39,6 @@ function setStatus(message: string, kind: "info" | "error" = "info"): void {
 function syncLabels(): void {
   now.textContent = engine.label;
   const playing = engine.audible && !engine.isMic;
-  toggleButton.textContent = playing ? "Pause" : "Play";
   toggleButton.dataset.state = playing ? "pause" : "play";
   toggleButton.setAttribute("aria-label", playing ? "Pause" : "Play");
   micButton.setAttribute("aria-pressed", engine.isMic ? "true" : "false");
@@ -60,8 +61,7 @@ function syncSeek(): void {
   if (!seeking && Number.isFinite(duration) && duration > 0) {
     seek.value = String(Math.round((current / duration) * 1000));
   }
-  const total = Number.isFinite(duration) ? format(duration) : "0:00";
-  time.textContent = `${format(current)} / ${total}`;
+  time.textContent = format(current);
 }
 
 async function guarded(action: () => Promise<void>): Promise<void> {
@@ -94,14 +94,20 @@ toggleButton.addEventListener("click", () => {
 
 micButton.addEventListener("click", () => {
   void guarded(async () => {
-    const on = await engine.toggleMic();
-    setStatus(on ? "Listening through the microphone. Seeking is paused." : "");
+    await engine.toggleMic();
+    setStatus("");
   });
 });
 
 loopButton.addEventListener("click", () => {
   engine.audio.loop = !engine.audio.loop;
   loopButton.setAttribute("aria-pressed", engine.audio.loop ? "true" : "false");
+});
+
+infoButton.addEventListener("click", () => {
+  const show = credit.hidden;
+  credit.hidden = !show;
+  infoButton.setAttribute("aria-expanded", show ? "true" : "false");
 });
 
 for (const button of modeButtons) {

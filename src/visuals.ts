@@ -2,28 +2,43 @@ import type { AudioEngine } from "./audio";
 
 export type VizMode = "bars" | "wave" | "orbit";
 
-type Dust = {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  max: number;
-  size: number;
-};
+type Vec = { x: number; y: number; z: number };
+type Screen = { x: number; y: number; z: number };
 
 const IDLE = new Uint8Array(new ArrayBuffer(128));
-const BONE = "rgba(231, 226, 214, 0.88)";
-const AMBER = "#e0b072";
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+const SOLID = normalizeAll([
+  [-1, PHI, 0],
+  [1, PHI, 0],
+  [-1, -PHI, 0],
+  [1, -PHI, 0],
+  [0, -1, PHI],
+  [0, 1, PHI],
+  [0, -1, -PHI],
+  [0, 1, -PHI],
+  [PHI, 0, -1],
+  [PHI, 0, 1],
+  [-PHI, 0, -1],
+  [-PHI, 0, 1],
+]);
+
+const EDGES: [number, number][] = [];
+for (let i = 0; i < SOLID.length; i++) {
+  for (let j = i + 1; j < SOLID.length; j++) {
+    const a = SOLID[i];
+    const b = SOLID[j];
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    if (d < 1.15) EDGES.push([i, j]);
+  }
+}
 
 export class Visualizer {
   mode: VizMode = "bars";
   private ctx: CanvasRenderingContext2D;
-  private peaks: number[] = [];
-  private dust: Dust[] = [];
   private waveScale = 3;
   private last = 0;
-  private spin = 0;
+  private spin = 0.4;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -66,229 +81,238 @@ export class Visualizer {
     const wave = sample?.wave ?? null;
     const bass = band(freq, 1, 10);
     const mid = band(freq, 10, 60);
-    const high = band(freq, 60, 180);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.spin += dt * (calm ? 0.05 : 0.18 + mid * 0.25);
+    this.spin += dt * (calm ? 0.04 : 0.16 + bass * 0.12);
 
     ctx.fillStyle = "#07080a";
     ctx.fillRect(0, 0, w, h);
-
     const stageH = this.stageBottom(h);
-    this.drawGrid(ctx, w, stageH);
-    this.drawBloom(ctx, w, stageH, bass);
+    this.vignette(ctx, w, stageH);
 
-    if (this.mode === "bars") this.drawBars(ctx, w, stageH, freq);
-    else if (this.mode === "wave") this.drawWave(ctx, w, stageH, wave);
-    else this.drawHalo(ctx, w, h, stageH, freq, bass, mid, high, dt, calm);
+    if (this.mode === "bars") this.drawField(ctx, w, stageH, freq);
+    else if (this.mode === "wave") this.drawTrace(ctx, w, stageH, wave);
+    else this.drawHalo(ctx, w, stageH, freq, bass, mid);
   }
 
   private stageBottom(h: number): number {
     const deck = document.querySelector(".deck");
     if (!deck) return h;
-    const top = deck.getBoundingClientRect().top;
-    return Math.max(160, Math.min(h, top - 12));
+    return Math.max(180, Math.min(h, deck.getBoundingClientRect().top - 8));
   }
 
-  private drawGrid(ctx: CanvasRenderingContext2D, w: number, stageH: number): void {
-    ctx.save();
-    ctx.strokeStyle = "rgba(231, 226, 214, 0.045)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const gap = 80;
-    for (let x = gap; x < w; x += gap) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, stageH);
-    }
-    for (let y = gap; y < stageH; y += gap) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(w, y + 0.5);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawBloom(ctx: CanvasRenderingContext2D, w: number, stageH: number, bass: number): void {
-    const glow = ctx.createRadialGradient(
-      w * 0.5,
-      stageH * 0.58,
-      10,
-      w * 0.5,
-      stageH * 0.58,
-      Math.max(w, stageH) * 0.42,
-    );
-    glow.addColorStop(0, `rgba(176, 122, 62, ${0.045 + bass * 0.14})`);
+  private vignette(ctx: CanvasRenderingContext2D, w: number, stageH: number): void {
+    const glow = ctx.createRadialGradient(w * 0.5, stageH * 0.58, 20, w * 0.5, stageH * 0.5, Math.max(w, stageH) * 0.62);
+    glow.addColorStop(0, "rgba(90, 62, 32, 0.16)");
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, stageH);
   }
 
-  private drawBars(ctx: CanvasRenderingContext2D, w: number, stageH: number, freq: Uint8Array): void {
-    const count = Math.max(28, Math.min(64, Math.floor(w / 18)));
-    const usable = Math.min(w * 0.72, 880);
-    const slot = usable / count;
-    const left = (w - usable) / 2;
-    const floor = stageH - 36;
-    const maxH = Math.max(48, Math.min(stageH * 0.46, floor - 72));
+  private project(p: Vec, w: number, stageH: number, yaw: number): Screen | null {
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const x = p.x * cy - p.z * sy;
+    const z0 = p.x * sy + p.z * cy;
+    const pitch = 0.42;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const y = p.y * cp - z0 * sp;
+    const z = p.y * sp + z0 * cp;
+    const depth = z + 4.4;
+    if (depth < 0.35) return null;
+    const f = Math.min(w, stageH) * 0.92 / depth;
+    return { x: w * 0.5 + x * f, y: stageH * 0.66 - y * f, z: depth };
+  }
 
-    ctx.strokeStyle = "rgba(231, 226, 214, 0.28)";
+  private line(ctx: CanvasRenderingContext2D, a: Screen | null, b: Screen | null, alpha: number, color: string): void {
+    if (!a || !b) return;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(left, floor + 0.5);
-    ctx.lineTo(left + usable, floor + 0.5);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
     ctx.stroke();
+  }
 
-    for (let i = 0; i < count; i++) {
-      const value = levelAt(freq, i, count);
-      const prev = this.peaks[i] ?? 0;
-      const peak = Math.max(value, prev * 0.92);
-      this.peaks[i] = peak;
-      const bh = Math.max(1, value * maxH);
-      const x = left + i * slot + slot * 0.5;
-      ctx.strokeStyle = value > 0.62 ? AMBER : BONE;
-      ctx.globalAlpha = 0.35 + value * 0.65;
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.moveTo(x, floor);
-      ctx.lineTo(x, floor - bh);
-      ctx.stroke();
-
-      if (peak > 0.05) {
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = AMBER;
-        ctx.fillRect(x - 1.5, floor - peak * maxH - 3, 3, 1.5);
-      }
+  private drawFloor(ctx: CanvasRenderingContext2D, w: number, stageH: number, yaw: number): void {
+    for (let x = -6; x <= 6; x += 1) {
+      const a = this.project({ x, y: 0, z: 0.4 }, w, stageH, yaw);
+      const b = this.project({ x, y: 0, z: 6.2 }, w, stageH, yaw);
+      this.line(ctx, a, b, 0.09, "rgba(231, 226, 214, 1)");
+    }
+    for (let z = 0.6; z <= 6.2; z += 0.7) {
+      const a = this.project({ x: -6, y: 0, z }, w, stageH, yaw);
+      const b = this.project({ x: 6, y: 0, z }, w, stageH, yaw);
+      this.line(ctx, a, b, 0.07, "rgba(231, 226, 214, 1)");
     }
     ctx.globalAlpha = 1;
   }
 
-  private drawWave(ctx: CanvasRenderingContext2D, w: number, stageH: number, wave: Uint8Array | null): void {
-    const top = 96;
-    const room = Math.max(80, stageH - top);
-    const midY = top + room * 0.52;
-    const amp = room * 0.28;
-    ctx.strokeStyle = "rgba(231, 226, 214, 0.16)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.14, midY);
-    ctx.lineTo(w * 0.86, midY);
-    ctx.stroke();
+  private drawField(ctx: CanvasRenderingContext2D, w: number, stageH: number, freq: Uint8Array): void {
+    const narrow = w < 720;
+    const yaw = (narrow ? 0.22 : 0.48) + Math.sin(this.spin * 0.35) * 0.05;
+    const span = narrow ? 4.2 : 7.2;
+    this.drawFloor(ctx, w, stageH, yaw);
+    const cols = narrow ? 12 : 16;
+    const rows = narrow ? 6 : 8;
+    const cells: { x: number; z: number; h: number; level: number }[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1);
+        const v = r / (rows - 1);
+        const level = levelAt(freq, c + r * 0.35, cols);
+        cells.push({
+          x: (u - 0.5) * span,
+          z: 1.1 + v * (narrow ? 3.6 : 4.8),
+          h: 0.05 + level * (2.4 - v * 0.6),
+          level,
+        });
+      }
+    }
+    cells.sort((a, b) => b.z - a.z);
+    for (const cell of cells) this.column(ctx, w, stageH, yaw, cell.x, cell.z, cell.h, cell.level);
+    ctx.globalAlpha = 1;
+  }
 
-    if (!wave || wave.length < 2) return;
+  private column(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    stageH: number,
+    yaw: number,
+    x: number,
+    z: number,
+    height: number,
+    level: number,
+  ): void {
+    const s = 0.16;
+    const pts = [
+      { x: x - s, y: 0, z: z - s },
+      { x: x + s, y: 0, z: z - s },
+      { x: x + s, y: height, z: z - s },
+      { x: x - s, y: height, z: z - s },
+      { x: x - s, y: 0, z: z + s },
+      { x: x + s, y: 0, z: z + s },
+      { x: x + s, y: height, z: z + s },
+      { x: x - s, y: height, z: z + s },
+    ].map((p) => this.project(p, w, stageH, yaw));
+    const depth = pts[0]?.z ?? 4;
+    const fog = Math.max(0.12, Math.min(0.95, 1.45 - depth * 0.16));
+    const shade = 0.28 + level * 0.72;
+    this.face(ctx, [pts[4], pts[5], pts[6], pts[7]], `rgba(168, 158, 142, ${fog * shade * 0.35})`);
+    this.face(ctx, [pts[0], pts[1], pts[2], pts[3]], `rgba(231, 226, 214, ${fog * shade * 0.55})`);
+    this.face(ctx, [pts[3], pts[2], pts[6], pts[7]], level > 0.45 ? `rgba(224, 176, 114, ${fog})` : `rgba(231, 226, 214, ${fog * 0.8})`);
+  }
 
-    const gain = this.trackWaveGain(wave);
-    const steps = 280;
+  private face(ctx: CanvasRenderingContext2D, pts: (Screen | null)[], color: string): void {
+    if (pts.some((p) => !p)) return;
+    const [a, b, c, d] = pts as Screen[];
     ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  private drawTrace(ctx: CanvasRenderingContext2D, w: number, stageH: number, wave: Uint8Array | null): void {
+    const yaw = 0.35;
+    this.drawFloor(ctx, w, stageH, yaw);
+    const steps = 90;
+    const gain = wave && wave.length > 2 ? this.trackWaveGain(wave) : 1;
+    const crest: (Screen | null)[] = [];
+    const foot: (Screen | null)[] = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const index = Math.min(wave.length - 1, Math.floor(t * (wave.length - 1)));
-      const sample = Math.max(-1, Math.min(1, ((wave[index] - 128) / 128) * gain));
-      const x = w * 0.08 + t * w * 0.84;
-      const y = midY + sample * amp;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      let sample = 0;
+      if (wave && wave.length > 2) {
+        const index = Math.min(wave.length - 1, Math.floor(t * (wave.length - 1)));
+        sample = Math.max(-1, Math.min(1, ((wave[index] - 128) / 128) * gain));
+      }
+      const x = (t - 0.5) * 8;
+      const y = sample * 1.35;
+      const z = 2.1 + Math.sin(t * Math.PI) * 0.8;
+      crest.push(this.project({ x, y, z }, w, stageH, yaw));
+      foot.push(this.project({ x, y: 0, z: z + 0.45 }, w, stageH, yaw));
     }
-    ctx.strokeStyle = BONE;
-    ctx.lineWidth = 1.35;
+    for (let i = 0; i < steps; i++) {
+      this.face(ctx, [crest[i], crest[i + 1], foot[i + 1], foot[i]], "rgba(224, 176, 114, 0.08)");
+    }
+    ctx.beginPath();
+    let started = false;
+    for (const p of crest) {
+      if (!p) continue;
+      if (!started) {
+        ctx.moveTo(p.x, p.y);
+        started = true;
+      } else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.92)";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   private drawHalo(
     ctx: CanvasRenderingContext2D,
     w: number,
-    h: number,
     stageH: number,
     freq: Uint8Array,
     bass: number,
     mid: number,
-    high: number,
-    dt: number,
-    calm: boolean,
   ): void {
-    const top = 92;
-    const room = Math.max(140, stageH - top);
-    const cx = w * 0.5;
-    const cy = top + room * 0.46;
-    const energy = Math.min(1, bass * 0.5 + mid * 0.65 + high * 0.35);
-    const r = Math.min(w * 0.13, room * 0.16) * (1 + bass * 0.04);
+    const yaw = this.spin;
+    this.drawFloor(ctx, w, stageH, yaw * 0.15);
+    const scale = 1.35 + bass * 0.18;
+    const points = SOLID.map((v, i) => {
+      const level = levelAt(freq, i, SOLID.length);
+      const mag = scale * (1 + level * 0.55);
+      const spun = spinVec(v, this.spin * 0.7, this.spin * 1.1);
+      return this.project(
+        { x: spun.x * mag, y: spun.y * mag + 1.15, z: spun.z * mag + 2.6 },
+        w,
+        stageH,
+        0.2,
+      );
+    });
+    const edges = EDGES.map(([a, b]) => ({
+      a: points[a],
+      b: points[b],
+      z: ((points[a]?.z ?? 9) + (points[b]?.z ?? 9)) / 2,
+    }));
+    edges.sort((p, q) => q.z - p.z);
+    for (const edge of edges) {
+      const fog = Math.max(0.15, Math.min(0.95, 1.5 - edge.z * 0.12));
+      this.line(ctx, edge.a, edge.b, fog, mid > 0.35 ? "rgba(224, 176, 114, 1)" : "rgba(231, 226, 214, 1)");
+    }
 
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(this.spin * 0.15);
-
-    ctx.strokeStyle = "rgba(231, 226, 214, 0.22)";
+    ctx.beginPath();
+    const ring = 48;
+    let moved = false;
+    for (let i = 0; i <= ring; i++) {
+      const a = (i / ring) * Math.PI * 2 + this.spin;
+      const p = this.project(
+        {
+          x: Math.cos(a) * (1.9 + bass * 0.15),
+          y: 1.15,
+          z: Math.sin(a) * (1.9 + bass * 0.15) + 2.6,
+        },
+        w,
+        stageH,
+        0.2,
+      );
+      if (!p) continue;
+      if (!moved) {
+        ctx.moveTo(p.x, p.y);
+        moved = true;
+      } else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = "rgba(224, 176, 114, 0.45)";
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 2.15, 0, Math.PI * 2);
     ctx.stroke();
-
-    const ticks = Math.min(72, Math.floor(Math.min(w, h) / 14));
-    for (let i = 0; i < ticks; i++) {
-      const value = levelAt(freq, i, ticks);
-      const angle = (i / ticks) * Math.PI * 2;
-      const inner = r * 1.42;
-      const outer = inner + 4 + value * r * 0.7;
-      ctx.strokeStyle = value > 0.55 ? AMBER : "rgba(231, 226, 214, 0.75)";
-      ctx.globalAlpha = 0.3 + value * 0.7;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-      ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-      ctx.stroke();
-    }
     ctx.globalAlpha = 1;
-
-    ctx.fillStyle = "#0c0d10";
-    ctx.strokeStyle = "rgba(231, 226, 214, 0.55)";
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = AMBER;
-    ctx.globalAlpha = 0.45 + bass * 0.55;
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(2, r * (0.06 + bass * 0.12)), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.restore();
-
-    this.spawnDust(cx, cy, r, energy, calm);
-    this.stepDust(ctx, dt);
-  }
-
-  private spawnDust(cx: number, cy: number, radius: number, energy: number, calm: boolean): void {
-    if (energy < 0.04) return;
-    const budget = calm ? 24 : 70;
-    const births = energy > 0.35 ? 2 : 1;
-    for (let i = 0; i < births && this.dust.length < budget; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = radius * (1.7 + Math.random() * 0.8);
-      const speed = 8 + energy * 28;
-      this.dust.push({
-        x: cx + Math.cos(angle) * dist,
-        y: cy + Math.sin(angle) * dist,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 0,
-        max: 1.4 + Math.random() * 1.8,
-        size: 1 + Math.random() * 1.6,
-      });
-    }
-  }
-
-  private stepDust(ctx: CanvasRenderingContext2D, dt: number): void {
-    const next: Dust[] = [];
-    for (const mote of this.dust) {
-      mote.life += dt;
-      if (mote.life >= mote.max) continue;
-      mote.x += mote.vx * dt;
-      mote.y += mote.vy * dt;
-      const fade = 1 - mote.life / mote.max;
-      ctx.fillStyle = `rgba(224, 176, 114, ${fade * 0.85})`;
-      ctx.fillRect(mote.x, mote.y, mote.size, mote.size);
-      next.push(mote);
-    }
-    this.dust = next;
   }
 
   private trackWaveGain(wave: Uint8Array): number {
@@ -297,7 +321,7 @@ export class Visualizer {
       const deviation = Math.abs(wave[i] - 128);
       if (deviation > peak) peak = deviation;
     }
-    const desired = Math.min(8, 96 / Math.max(peak, 6));
+    const desired = Math.min(6, 90 / Math.max(peak, 6));
     const follow = desired > this.waveScale ? 0.35 : 0.06;
     this.waveScale += (desired - this.waveScale) * follow;
     return this.waveScale;
@@ -314,7 +338,7 @@ function band(freq: Uint8Array, start: number, end: number): number {
 }
 
 function levelAt(freq: Uint8Array, index: number, count: number): number {
-  if (freq.length < 8) return 0.08;
+  if (freq.length < 8) return 0.04;
   const min = Math.log(2);
   const max = Math.log(freq.length);
   const start = Math.max(1, Math.floor(Math.exp(min + ((max - min) * index) / count)));
@@ -326,6 +350,22 @@ function levelAt(freq: Uint8Array, index: number, count: number): number {
     n++;
   }
   const avg = n ? sum / n / 255 : 0;
-  const tilt = 1 + (index / count) * 0.75;
-  return Math.min(1, Math.pow(avg * tilt, 0.9));
+  return Math.min(1, Math.pow(avg * (1 + (index / Math.max(count, 1)) * 0.65), 0.85));
+}
+
+function normalizeAll(raw: number[][]): Vec[] {
+  return raw.map(([x, y, z]) => {
+    const m = Math.hypot(x, y, z) || 1;
+    return { x: x / m, y: y / m, z: z / m };
+  });
+}
+
+function spinVec(v: Vec, ax: number, ay: number): Vec {
+  const cx = Math.cos(ax);
+  const sx = Math.sin(ax);
+  const y = v.y * cx - v.z * sx;
+  const z1 = v.y * sx + v.z * cx;
+  const cy = Math.cos(ay);
+  const sy = Math.sin(ay);
+  return { x: v.x * cy + z1 * sy, y, z: -v.x * sy + z1 * cy };
 }
