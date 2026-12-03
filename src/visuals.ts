@@ -187,15 +187,8 @@ export class Visualizer {
     this.listen(freq, this.engine.sampleRate);
 
     const ctx = this.ctx;
-    const sky = ctx.createLinearGradient(0, 0, 0, stageH);
-    sky.addColorStop(0, "#040712");
-    sky.addColorStop(0.5, "#070814");
-    sky.addColorStop(1, "#140812");
-    ctx.fillStyle = sky;
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#07080a";
-    ctx.fillRect(0, stageH, w, h - stageH);
-    this.vignette(ctx, w, stageH);
 
     const bob = this.pitch + this.bass * 0.06;
     const saved = this.pitch;
@@ -229,16 +222,6 @@ export class Visualizer {
     this.tonal = follow(this.tonal, ear.tonal, 0.08);
     this.root = ear.root;
     for (let i = 0; i < 12; i++) this.chroma[i] = follow(this.chroma[i], ear.bins[i], 0.12);
-  }
-
-  private vignette(ctx: CanvasRenderingContext2D, w: number, stageH: number): void {
-    const glow = ctx.createRadialGradient(w * 0.5, stageH * 0.62, 30, w * 0.5, stageH * 0.5, Math.max(w, stageH) * 0.7);
-    const heat = 0.16 + this.bass * 0.28;
-    glow.addColorStop(0, `rgba(255, 140, 40, ${heat})`);
-    glow.addColorStop(0.42, "rgba(20, 90, 160, 0.16)");
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, stageH);
   }
 
   private project(p: Vec): Screen | null {
@@ -315,16 +298,16 @@ export class Visualizer {
   }
 
   private drawFloor(ctx: CanvasRenderingContext2D): void {
-    for (let x = -5; x <= 5; x += 1) {
-      const a = this.project({ x, y: 0, z: -2.2 });
-      const b = this.project({ x, y: 0, z: 3.4 });
+    for (let x = -7; x <= 7; x += 1) {
+      const a = this.project({ x, y: 0, z: -2.4 });
+      const b = this.project({ x, y: 0, z: 3.6 });
       const depth = ((a?.z ?? 5) + (b?.z ?? 5)) / 2;
       const tone = this.tone(depth, 0.45 + this.bass * 0.5, this.bass > this.mid ? 0.05 : 0.45);
       this.glowLine(ctx, a, b, tone.rgb, tone.alpha * 0.7, 1);
     }
-    for (let z = -2.2; z <= 3.4; z += 0.7) {
-      const a = this.project({ x: -5, y: 0, z });
-      const b = this.project({ x: 5, y: 0, z });
+    for (let z = -2.4; z <= 3.6; z += 0.6) {
+      const a = this.project({ x: -7, y: 0, z });
+      const b = this.project({ x: 7, y: 0, z });
       const depth = a?.z ?? b?.z ?? 5;
       const tone = this.tone(depth, 0.4 + this.lowMid * 0.4, 0.42);
       this.glowLine(ctx, a, b, tone.rgb, tone.alpha * 0.62, 1);
@@ -335,30 +318,26 @@ export class Visualizer {
   private drawField(ctx: CanvasRenderingContext2D, w: number, freq: Uint8Array): void {
     this.drawFloor(ctx);
     const narrow = w < 720;
-    const cols = narrow ? 8 : 11;
-    const rows = 6;
-    const span = narrow ? 4.6 : 6.8;
-    const cells: { x: number; z: number; h: number; s: number; energy: number; role: number }[] = [];
-    const bands = [
-      { lo: 28, hi: 160, drive: this.bass, scale: 2.7, size: 0.2 },
-      { lo: 160, hi: 1800, drive: this.mid, scale: 2.05, size: 0.14 },
-      { lo: 1800, hi: 9000, drive: this.high, scale: 1.25, size: 0.08 },
+    const span = narrow ? 6.4 : 10.2;
+    const layers = [
+      { cols: narrow ? 32 : 56, z: -0.15, scale: 2.6, gap: 0.34 },
+      { cols: narrow ? 18 : 28, z: 1.7, scale: 1.35, gap: 0.4 },
     ];
-    for (let r = 0; r < rows; r++) {
-      const v = r / (rows - 1);
-      const band = bands[v < 0.34 ? 0 : v < 0.67 ? 1 : 2];
-      for (let c = 0; c < cols; c++) {
-        const u = c / (cols - 1);
-        const slice = hzSlice(freq, this.engine.sampleRate, band.lo, band.hi, c, cols);
-        const pitch = this.chroma[c % 12];
-        const energy = clamp(band.drive * 0.55 + slice * 0.45 + pitch * this.tonal * 0.15, 0, 1);
+    const cells: { x: number; z: number; h: number; s: number; energy: number; role: number }[] = [];
+    for (const layer of layers) {
+      for (let c = 0; c < layer.cols; c++) {
+        const u = c / (layer.cols - 1);
+        const slice = hzSlice(freq, this.engine.sampleRate, 30, 14000, c, layer.cols);
+        const band = u < 0.33 ? this.bass : u < 0.66 ? this.mid : this.high;
+        const energy = clamp(slice * 0.82 + band * 0.18, 0, 1);
+        const step = span / layer.cols;
         cells.push({
           x: (u - 0.5) * span,
-          z: -1.6 + v * 4.4,
-          h: 0.06 + energy * band.scale,
-          s: band.size,
+          z: layer.z + Math.sin(u * Math.PI) * 0.35,
+          h: 0.05 + energy * layer.scale,
+          s: step * layer.gap,
           energy,
-          role: v < 0.34 ? 0 : v < 0.67 ? 0.5 : 1,
+          role: u,
         });
       }
     }
@@ -406,14 +385,31 @@ export class Visualizer {
       return { pts, zed, top: index === 4 };
     }).sort((a, b) => b.zed - a.zed);
     for (const face of order) {
-      const fill = face.top ? mix(body, tone.rgb, 0.55) : body;
-      this.face(ctx, face.pts, this.paint(fill, face.top ? 0.9 : 0.72));
-      const [a, b, c, d] = face.pts;
-      this.glowLine(ctx, a, b, tone.rgb, tone.alpha * (face.top ? 1 : 0.72), face.top ? 1.5 : 1);
-      this.glowLine(ctx, b, c, tone.rgb, tone.alpha * 0.8, 1);
-      this.glowLine(ctx, c, d, tone.rgb, tone.alpha * 0.8, 1);
-      this.glowLine(ctx, d, a, tone.rgb, tone.alpha * 0.8, 1);
+      const fill = face.top ? mix(body, tone.rgb, 0.72) : body;
+      this.face(ctx, face.pts, this.paint(fill, face.top ? 0.92 : 0.78));
     }
+    const edge = (i: number, j: number, width: number) => this.glowLine(ctx, raw[i], raw[j], tone.rgb, tone.alpha, width);
+    edge(0, 3, 1);
+    edge(1, 2, 1);
+    edge(4, 7, 1);
+    edge(5, 6, 1);
+    edge(3, 2, 1.5);
+    edge(2, 6, 1.5);
+    edge(6, 7, 1.5);
+    edge(7, 3, 1.5);
+    this.emit(ctx, this.project({ x, y: lift + height, z }), tone.rgb, energy);
+  }
+
+  private emit(ctx: CanvasRenderingContext2D, point: Screen | null, rgb: Rgb, energy: number): void {
+    if (!point || energy < 0.08) return;
+    const radius = 10 + energy * 26;
+    const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius);
+    glow.addColorStop(0, this.paint(rgb, 0.42));
+    glow.addColorStop(1, this.paint(rgb, 0));
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = glow;
+    ctx.fillRect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = 1;
   }
 
   private drawTrace(ctx: CanvasRenderingContext2D, w: number, wave: Uint8Array | null): void {
