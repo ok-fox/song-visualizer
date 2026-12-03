@@ -8,9 +8,11 @@ export class AudioEngine {
   private freq: Uint8Array<ArrayBuffer> | null = null;
   private wave: Uint8Array<ArrayBuffer> | null = null;
   private blobUrl: string | null = null;
+  private gain: GainNode | null = null;
   private routing: "none" | "file" | "mic" = "none";
-  private trackLabel = "Drop a file, or play the housed signal.";
-  label = "Drop a file, or play the housed signal.";
+  private trackLabel = "Drop a file, or press play.";
+  private level = 0.8;
+  label = "Drop a file, or press play.";
 
   constructor() {
     this.audio.loop = true;
@@ -33,8 +35,12 @@ export class AudioEngine {
     analyser.smoothingTimeConstant = 0.78;
     analyser.minDecibels = -92;
     analyser.maxDecibels = -18;
+    const gain = ctx.createGain();
+    gain.gain.value = this.level;
+    gain.connect(ctx.destination);
     this.ctx = ctx;
     this.analyser = analyser;
+    this.gain = gain;
     this.freq = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
     this.wave = new Uint8Array(new ArrayBuffer(analyser.fftSize));
     this.mediaSource = ctx.createMediaElementSource(this.audio);
@@ -52,8 +58,13 @@ export class AudioEngine {
     return { freq: this.freq, wave: this.wave };
   }
 
+  setVolume(level: number): void {
+    this.level = Math.min(1, Math.max(0, level));
+    if (this.gain) this.gain.gain.value = this.level;
+  }
+
   async playExample(): Promise<void> {
-    await this.playUrl(`${import.meta.env.BASE_URL}example.mp3`, "Strut — Chasersgaming");
+    await this.playUrl(`${import.meta.env.BASE_URL}example.mp3`, "Dissociate — Noah Faux");
   }
 
   async playFile(file: File): Promise<void> {
@@ -133,7 +144,7 @@ export class AudioEngine {
       this.analyser.disconnect();
     }
     this.mediaSource.connect(this.analyser);
-    this.analyser.connect(this.ctx.destination);
+    this.analyser.connect(this.gain!);
     this.routing = "file";
   }
 

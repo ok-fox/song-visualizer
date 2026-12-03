@@ -184,16 +184,27 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.04em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  min-width: 4.6rem;
+  min-width: 2.6rem;
   text-align: right;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 88px;
+  min-width: 72px;
+  color: var(--muted);
+}
+
+.volume svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
 }
 
 .icon input {
   display: none;
-}
-
-#example {
-  color: var(--amber);
 }
 
 .status,

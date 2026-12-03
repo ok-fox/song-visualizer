@@ -14,9 +14,9 @@ function required<T extends Element>(selector: string): T {
   return element;
 }
 
-const exampleButton = required<HTMLButtonElement>("#example");
 const toggleButton = required<HTMLButtonElement>("#toggle");
 const seek = required<HTMLInputElement>("#seek");
+const volume = required<HTMLInputElement>("#volume");
 const time = required<HTMLElement>("#time");
 const fileInput = required<HTMLInputElement>("#file");
 const micButton = required<HTMLButtonElement>("#mic");
@@ -81,13 +81,6 @@ async function guarded(action: () => Promise<void>): Promise<void> {
   }
 }
 
-exampleButton.addEventListener("click", () => {
-  void guarded(async () => {
-    await engine.playExample();
-    setStatus("");
-  });
-});
-
 toggleButton.addEventListener("click", () => {
   void guarded(() => engine.togglePlayback());
 });
@@ -141,6 +134,10 @@ seek.addEventListener("pointerdown", () => {
 seek.addEventListener("pointerup", () => {
   seeking = false;
 });
+volume.addEventListener("input", () => {
+  engine.setVolume(Number(volume.value) / 100);
+});
+
 seek.addEventListener("input", () => {
   const duration = engine.audio.duration;
   if (!Number.isFinite(duration) || duration <= 0) return;

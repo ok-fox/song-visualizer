@@ -43,9 +43,11 @@
         <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
       </label>
       <span id="time">0:00</span>
-      <button id="example" class="icon" type="button" aria-label="Play example">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /></svg>
-      </button>
+      <label class="volume">
+        <span class="sr">Volume</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 3V7L7 10H4z" /><path d="M15.5 9.2a3.2 3.2 0 0 1 0 5.6" /></svg>
+        <input id="volume" type="range" min="0" max="100" value="80" step="1" aria-label="Volume" />
+      </label>
       <label class="icon" title="Upload audio" aria-label="Upload audio">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 16V8M9 11l3-3 3 3" /></svg>
         <input id="file" type="file" accept=".mp3,.wav,.ogg,.m4a,.aac,.flac,.mpeg" />
@@ -61,8 +63,7 @@
       </button>
       <p id="status" class="status" role="status"></p>
       <p id="credit" class="credit" hidden>
-        “Strut” by Chasersgaming ·
-        <a href="https://opengameart.org/content/strut">CC0</a>
+        “Dissociate” (instrumental) · Noah Faux
       </p>
     </main>
 
