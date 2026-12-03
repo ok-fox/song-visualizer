@@ -38,6 +38,8 @@ You can also drag any audio file you already have onto the page. That file is pl
 
 ## Controls
 
+- Drag the picture to turn it. Scroll or pinch to move closer.
+- Lows, mids, and highs each move a different layer. A clear pitch tints the color.
 - **Play / Pause** starts the example, or resumes the current file. Space does the same when focus is not in a slider.
 - The long slider seeks. The short slider beside the speaker mark is volume. Volume does not change the drawing.
 - The upload button (circle with an up arrow) and drag-and-drop accept audio only: mp3, wav, ogg, m4a, aac, flac.

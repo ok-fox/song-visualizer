@@ -51,6 +51,10 @@ export class AudioEngine {
     if (this.ctx!.state !== "running") await this.ctx!.resume();
   }
 
+  get sampleRate(): number {
+    return this.ctx?.sampleRate ?? 48000;
+  }
+
   sample(): { freq: Uint8Array<ArrayBuffer>; wave: Uint8Array<ArrayBuffer> } | null {
     if (!this.analyser || !this.freq || !this.wave) return null;
     this.analyser.getByteFrequencyData(this.freq);
