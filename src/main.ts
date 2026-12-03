@@ -126,7 +126,7 @@ fileInput.addEventListener("change", () => {
   fileInput.value = "";
   if (!file) return;
   if (!isAudioFile(file)) {
-    setStatus("That file does not look like audio. Try an MP3.", "error");
+    setStatus("Audio only.", "error");
     return;
   }
   void guarded(async () => {
@@ -193,7 +193,7 @@ window.addEventListener("drop", (event) => {
   drop.hidden = true;
   const file = [...(event.dataTransfer?.files ?? [])].find(isAudioFile);
   if (!file) {
-    setStatus("Drop an MP3 or another audio file.", "error");
+    setStatus("Audio only.", "error");
     return;
   }
   void guarded(async () => {
@@ -206,8 +206,12 @@ function hasFiles(event: DragEvent): boolean {
   return [...(event.dataTransfer?.types ?? [])].includes("Files");
 }
 
+const AUDIO_NAME = /\.(mp3|wav|ogg|m4a|aac|flac|mpeg)$/i;
+
 function isAudioFile(file: File): boolean {
-  return file.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|flac|mpeg)$/i.test(file.name);
+  if (/^image\/|^video\/|^text\//.test(file.type)) return false;
+  if (AUDIO_NAME.test(file.name)) return true;
+  return file.type.startsWith("audio/");
 }
 
 syncLabels();

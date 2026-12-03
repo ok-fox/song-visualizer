@@ -40,7 +40,7 @@ Vercel’s Vite preset detects this repo, runs `npm run build`, and publishes `d
 
 - **Play example** starts the included track and creates the `AudioContext` from that gesture.
 - **Play / Pause** and the seek bar control the current file. Space does the same when focus is not in the seek bar.
-- **Choose MP3** or drag-and-drop replaces the current track.
+- The upload button (circle with an up arrow) and drag-and-drop accept audio only: mp3, wav, ogg, m4a, aac, flac.
 - **Mic** uses `getUserMedia` as the analyser source. The microphone is not sent anywhere. Seeking is disabled while it is live, and the mic is not played back through the speakers.
 - The three icons at the top right switch Field, Trace, and Halo.
-- The bottom controls are buttons: play, the housed example, a file, the microphone, loop, and a credit.
+- The bottom controls are buttons: play, the housed example, upload, the microphone, loop, and a credit.
