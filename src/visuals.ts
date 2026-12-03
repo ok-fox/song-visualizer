@@ -188,9 +188,9 @@ export class Visualizer {
 
     const ctx = this.ctx;
     const sky = ctx.createLinearGradient(0, 0, 0, stageH);
-    sky.addColorStop(0, "#07090e");
-    sky.addColorStop(0.55, "#0b0c10");
-    sky.addColorStop(1, "#14110e");
+    sky.addColorStop(0, "#040712");
+    sky.addColorStop(0.5, "#070814");
+    sky.addColorStop(1, "#140812");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#07080a";
@@ -233,9 +233,9 @@ export class Visualizer {
 
   private vignette(ctx: CanvasRenderingContext2D, w: number, stageH: number): void {
     const glow = ctx.createRadialGradient(w * 0.5, stageH * 0.62, 30, w * 0.5, stageH * 0.5, Math.max(w, stageH) * 0.7);
-    const warm = Math.round(40 + this.bass * 80);
-    glow.addColorStop(0, `rgba(${warm}, 48, 28, 0.2)`);
-    glow.addColorStop(0.55, "rgba(40, 56, 78, 0.05)");
+    const heat = 0.16 + this.bass * 0.28;
+    glow.addColorStop(0, `rgba(255, 140, 40, ${heat})`);
+    glow.addColorStop(0.42, "rgba(20, 90, 160, 0.16)");
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, stageH);
@@ -256,22 +256,38 @@ export class Visualizer {
     return { x: this.viewW * 0.5 + x * f, y: this.viewH * 0.62 - y * f, z: depth };
   }
 
-  private tone(depth: number, energy: number): { rgb: Rgb; alpha: number } {
-    const t = clamp((depth - 0.45) / 6.8, 0, 1);
-    const near: Rgb = [232, 150, 74];
-    const bone: Rgb = [220, 210, 190];
-    const far: Rgb = [112, 150, 184];
-    let rgb = mix(mix(near, bone, Math.min(1, t * 1.45)), far, Math.max(0, (t - 0.22) / 0.78));
-    const accent = mix([188, 78, 48], [128, 162, 214], this.root / 11);
-    rgb = mix(rgb, accent, 0.16 + this.tonal * 0.34);
-    const light = 0.38 + energy * 0.85;
-    rgb = [rgb[0] * light, rgb[1] * light, rgb[2] * light];
-    const alpha = (0.34 + (1 - t) * 0.62) * (0.55 + energy * 0.45) * (0.82 + this.tonal * 0.18);
-    return { rgb, alpha: clamp(alpha, 0.16, 0.98) };
+  private tone(depth: number, energy: number, role = 0.5): { rgb: Rgb; alpha: number } {
+    const amber: Rgb = [255, 164, 42];
+    const cyan: Rgb = [42, 226, 255];
+    const magenta: Rgb = [255, 58, 196];
+    const base = role < 0.5 ? mix(amber, cyan, role * 2) : mix(cyan, magenta, (role - 0.5) * 2);
+    const pitch = mix([255, 92, 36], [92, 132, 255], this.root / 11);
+    let rgb = mix(base, pitch, 0.14 + this.tonal * 0.28);
+    const light = 0.78 + energy * 0.5;
+    const t = clamp((depth - 0.4) / 7.2, 0, 1);
+    rgb = [
+      clamp(rgb[0] * light * (1 - t * 0.25), 0, 255),
+      clamp(rgb[1] * light * (1 - t * 0.18), 0, 255),
+      clamp(rgb[2] * light, 0, 255),
+    ];
+    const alpha = (0.55 + (1 - t) * 0.4) * (0.62 + energy * 0.4);
+    return { rgb, alpha: clamp(alpha, 0.35, 1) };
   }
 
   private paint(rgb: Rgb, alpha: number): string {
     return `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${alpha})`;
+  }
+
+  private glowLine(
+    ctx: CanvasRenderingContext2D,
+    a: Screen | null,
+    b: Screen | null,
+    rgb: Rgb,
+    alpha: number,
+    width = 1.2,
+  ): void {
+    this.line(ctx, a, b, alpha * 0.28, this.paint(rgb, 1), width * 5);
+    this.line(ctx, a, b, alpha, this.paint(rgb, 1), width);
   }
 
   private line(ctx: CanvasRenderingContext2D, a: Screen | null, b: Screen | null, alpha: number, color: string, width = 1): void {
@@ -303,15 +319,15 @@ export class Visualizer {
       const a = this.project({ x, y: 0, z: -2.2 });
       const b = this.project({ x, y: 0, z: 3.4 });
       const depth = ((a?.z ?? 5) + (b?.z ?? 5)) / 2;
-      const tone = this.tone(depth, 0.25 + this.bass * 0.3);
-      this.line(ctx, a, b, tone.alpha * 0.35, this.paint(tone.rgb, 1));
+      const tone = this.tone(depth, 0.45 + this.bass * 0.5, this.bass > this.mid ? 0.05 : 0.45);
+      this.glowLine(ctx, a, b, tone.rgb, tone.alpha * 0.7, 1);
     }
     for (let z = -2.2; z <= 3.4; z += 0.7) {
       const a = this.project({ x: -5, y: 0, z });
       const b = this.project({ x: 5, y: 0, z });
       const depth = a?.z ?? b?.z ?? 5;
-      const tone = this.tone(depth, 0.2 + this.lowMid * 0.25);
-      this.line(ctx, a, b, tone.alpha * 0.28, this.paint(tone.rgb, 1));
+      const tone = this.tone(depth, 0.4 + this.lowMid * 0.4, 0.42);
+      this.glowLine(ctx, a, b, tone.rgb, tone.alpha * 0.62, 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -322,7 +338,7 @@ export class Visualizer {
     const cols = narrow ? 8 : 11;
     const rows = 6;
     const span = narrow ? 4.6 : 6.8;
-    const cells: { x: number; z: number; h: number; s: number; energy: number }[] = [];
+    const cells: { x: number; z: number; h: number; s: number; energy: number; role: number }[] = [];
     const bands = [
       { lo: 28, hi: 160, drive: this.bass, scale: 2.7, size: 0.2 },
       { lo: 160, hi: 1800, drive: this.mid, scale: 2.05, size: 0.14 },
@@ -342,6 +358,7 @@ export class Visualizer {
           h: 0.06 + energy * band.scale,
           s: band.size,
           energy,
+          role: v < 0.34 ? 0 : v < 0.67 ? 0.5 : 1,
         });
       }
     }
@@ -350,10 +367,18 @@ export class Visualizer {
       const zb = this.project({ x: b.x, y: 0, z: b.z })?.z ?? 0;
       return zb - za;
     });
-    for (const cell of cells) this.column(ctx, cell.x, cell.z, cell.h, cell.s, cell.energy);
+    for (const cell of cells) this.column(ctx, cell.x, cell.z, cell.h, cell.s, cell.energy, cell.role);
   }
 
-  private column(ctx: CanvasRenderingContext2D, x: number, z: number, height: number, s: number, energy: number): void {
+  private column(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    z: number,
+    height: number,
+    s: number,
+    energy: number,
+    role: number,
+  ): void {
     const lift = this.bass * 0.12;
     const raw = [
       { x: x - s, y: lift, z: z - s },
@@ -372,17 +397,22 @@ export class Visualizer {
       this.project({ x: x - s * 1.3, y: 0.01, z: z + s * 1.6 }),
     ];
     const depth = raw[0]?.z ?? 4;
-    const tone = this.tone(depth, energy);
-    this.face(ctx, shadow, this.paint([8, 8, 10], tone.alpha * 0.45));
+    const tone = this.tone(depth, energy, role);
+    const body: Rgb = [tone.rgb[0] * 0.22, tone.rgb[1] * 0.22, tone.rgb[2] * 0.28];
+    this.face(ctx, shadow, this.paint(tone.rgb, tone.alpha * 0.16));
     const order = FACES.map((face, index) => {
       const pts = face.map((corner) => raw[corner]);
       const zed = pts.reduce((sum, p) => sum + (p?.z ?? 9), 0) / 4;
       return { pts, zed, top: index === 4 };
     }).sort((a, b) => b.zed - a.zed);
     for (const face of order) {
-      const shade = face.top ? 1.2 : 0.68;
-      const rgb: Rgb = [tone.rgb[0] * shade, tone.rgb[1] * shade, tone.rgb[2] * shade];
-      this.face(ctx, face.pts, this.paint(rgb, tone.alpha));
+      const fill = face.top ? mix(body, tone.rgb, 0.55) : body;
+      this.face(ctx, face.pts, this.paint(fill, face.top ? 0.9 : 0.72));
+      const [a, b, c, d] = face.pts;
+      this.glowLine(ctx, a, b, tone.rgb, tone.alpha * (face.top ? 1 : 0.72), face.top ? 1.5 : 1);
+      this.glowLine(ctx, b, c, tone.rgb, tone.alpha * 0.8, 1);
+      this.glowLine(ctx, c, d, tone.rgb, tone.alpha * 0.8, 1);
+      this.glowLine(ctx, d, a, tone.rgb, tone.alpha * 0.8, 1);
     }
   }
 
@@ -411,40 +441,52 @@ export class Visualizer {
       foot.push(this.project({ x, y: 0, z: z + 0.2 }));
     }
     for (let i = 0; i < steps; i++) {
-      const tone = this.tone(mid[i]?.z ?? 3, this.mid);
-      this.face(ctx, [mid[i], mid[i + 1], foot[i + 1], foot[i]], this.paint(tone.rgb, 0.08 + this.mid * 0.08));
+      const tone = this.tone(mid[i]?.z ?? 3, this.mid, 0.5);
+      this.face(ctx, [mid[i], mid[i + 1], foot[i + 1], foot[i]], this.paint(tone.rgb, 0.1 + this.mid * 0.14));
     }
-    this.strokePath(ctx, bass, this.tone(2.2, this.bass), 2.2);
-    this.strokePath(ctx, mid, this.tone(3.2, 0.45 + this.mid), 1.4);
-    this.strokePath(ctx, high, this.tone(5.2, 0.35 + this.high + this.air), 1);
+    this.strokePath(ctx, bass, this.tone(2.2, this.bass, 0), 2.6);
+    this.strokePath(ctx, mid, this.tone(3.2, 0.6 + this.mid, 0.5), 1.6);
+    this.strokePath(ctx, high, this.tone(5.2, 0.5 + this.high + this.air, 1), 1.2);
   }
 
   private strokePath(ctx: CanvasRenderingContext2D, pts: (Screen | null)[], tone: { rgb: Rgb; alpha: number }, width: number): void {
-    ctx.beginPath();
-    let started = false;
-    for (const p of pts) {
-      if (!p) continue;
-      if (!started) {
-        ctx.moveTo(p.x, p.y);
-        started = true;
-      } else ctx.lineTo(p.x, p.y);
-    }
-    ctx.strokeStyle = this.paint(tone.rgb, 1);
-    ctx.globalAlpha = Math.max(tone.alpha, 0.35);
-    ctx.lineWidth = width;
-    ctx.stroke();
+    const draw = (alpha: number, size: number) => {
+      ctx.beginPath();
+      let started = false;
+      for (const p of pts) {
+        if (!p) continue;
+        if (!started) {
+          ctx.moveTo(p.x, p.y);
+          started = true;
+        } else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = this.paint(tone.rgb, 1);
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = size;
+      ctx.stroke();
+    };
+    draw(tone.alpha * 0.28, width * 5);
+    draw(Math.max(tone.alpha, 0.7), width);
     ctx.globalAlpha = 1;
   }
 
   private drawHalo(ctx: CanvasRenderingContext2D, freq: Uint8Array): void {
     this.drawFloor(ctx);
-    this.shell(ctx, freq, 1.15 + this.bass * 0.55, 0.55 + this.mid * 0.4, this.spin * 0.65, 1.2);
-    this.shell(ctx, freq, 0.62 + this.high * 0.35, 0.25 + this.air * 0.7, -this.spin * 1.15, 1.7);
-    this.ring(ctx, 2.05 + this.bass * 0.35, 0.15 + this.lowMid * 0.2, this.tone(3.1, 0.4 + this.bass));
-    this.ring(ctx, 2.7 + this.high * 0.4, 0.85, this.tone(5.4, 0.3 + this.air));
+    this.shell(ctx, freq, 1.15 + this.bass * 0.55, 0.55 + this.mid * 0.4, this.spin * 0.65, 1.2, 0.08);
+    this.shell(ctx, freq, 0.62 + this.high * 0.35, 0.25 + this.air * 0.7, -this.spin * 1.15, 1.7, 0.95);
+    this.ring(ctx, 2.05 + this.bass * 0.35, 0.15 + this.lowMid * 0.2, this.tone(3.1, 0.7 + this.bass, 0));
+    this.ring(ctx, 2.7 + this.high * 0.4, 0.85, this.tone(5.4, 0.65 + this.air, 1));
   }
 
-  private shell(ctx: CanvasRenderingContext2D, freq: Uint8Array, scale: number, spread: number, turn: number, lift: number): void {
+  private shell(
+    ctx: CanvasRenderingContext2D,
+    freq: Uint8Array,
+    scale: number,
+    spread: number,
+    turn: number,
+    lift: number,
+    role: number,
+  ): void {
     const points = SOLID.map((v, i) => {
       const slice = hzSlice(freq, this.engine.sampleRate, 40, 8000, i, SOLID.length);
       const note = this.chroma[i % 12];
@@ -458,8 +500,8 @@ export class Visualizer {
       z: ((points[a]?.z ?? 9) + (points[b]?.z ?? 9)) / 2,
     })).sort((p, q) => q.z - p.z);
     for (const edge of edges) {
-      const tone = this.tone(edge.z, 0.4 + this.mid * 0.4 + this.high * 0.2);
-      this.line(ctx, edge.a, edge.b, tone.alpha, this.paint(tone.rgb, 1), 1.15);
+      const tone = this.tone(edge.z, 0.65 + this.mid * 0.3 + this.high * 0.2, role);
+      this.glowLine(ctx, edge.a, edge.b, tone.rgb, tone.alpha, 1.2);
     }
     ctx.globalAlpha = 1;
   }
@@ -477,8 +519,11 @@ export class Visualizer {
       } else ctx.lineTo(p.x, p.y);
     }
     ctx.strokeStyle = this.paint(tone.rgb, 1);
+    ctx.globalAlpha = tone.alpha * 0.3;
+    ctx.lineWidth = 6;
+    ctx.stroke();
     ctx.globalAlpha = tone.alpha;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
