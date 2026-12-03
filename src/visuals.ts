@@ -2,7 +2,7 @@ import type { AudioEngine } from "./audio";
 
 export type VizMode = "bars" | "wave" | "orbit";
 
-type Particle = {
+type Dust = {
   x: number;
   y: number;
   vx: number;
@@ -10,20 +10,20 @@ type Particle = {
   life: number;
   max: number;
   size: number;
-  hue: number;
 };
 
 const IDLE = new Uint8Array(new ArrayBuffer(128));
+const BONE = "rgba(231, 226, 214, 0.88)";
+const AMBER = "#e0b072";
 
 export class Visualizer {
   mode: VizMode = "bars";
   private ctx: CanvasRenderingContext2D;
   private peaks: number[] = [];
-  private particles: Particle[] = [];
-  private hue = 280;
-  private waveScale = 4;
+  private dust: Dust[] = [];
+  private waveScale = 3;
   private last = 0;
-  private stars: { x: number; y: number; r: number; a: number }[] = [];
+  private spin = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -32,33 +32,16 @@ export class Visualizer {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("Canvas is unavailable");
     this.ctx = ctx;
-    this.seedStars();
   }
 
   start(): void {
     const frame = (time: number) => {
       const dt = Math.min(0.05, this.last ? (time - this.last) / 1000 : 0.016);
       this.last = time;
-      this.draw(dt, time);
+      this.draw(dt);
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-  }
-
-  private seedStars(): void {
-    let seed = 42;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < 70; i++) {
-      this.stars.push({
-        x: rand(),
-        y: rand(),
-        r: rand() * 1.4 + 0.3,
-        a: rand() * 0.45 + 0.08,
-      });
-    }
   }
 
   private resize(): { w: number; h: number } {
@@ -75,7 +58,7 @@ export class Visualizer {
     return { w, h };
   }
 
-  private draw(dt: number, time: number): void {
+  private draw(dt: number): void {
     const { w, h } = this.resize();
     const ctx = this.ctx;
     const sample = this.engine.audible ? this.engine.sample() : null;
@@ -85,159 +68,131 @@ export class Visualizer {
     const mid = band(freq, 10, 60);
     const high = band(freq, 60, 180);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.hue = (this.hue + (calm ? 2 : 12) * dt) % 360;
+    this.spin += dt * (calm ? 0.05 : 0.18 + mid * 0.25);
 
-    ctx.fillStyle = "#07060f";
+    ctx.fillStyle = "#07080a";
     ctx.fillRect(0, 0, w, h);
-    this.drawStars(ctx, w, h, time);
-    this.drawWash(ctx, w, h, bass);
 
     const stageH = this.stageBottom(h);
-    if (this.mode === "bars") this.drawBars(ctx, w, h, stageH, freq);
-    else if (this.mode === "wave") this.drawWave(ctx, w, stageH, wave, bass, mid);
-    else this.drawOrbit(ctx, w, h, stageH, freq, bass, mid, high, dt, calm);
+    this.drawGrid(ctx, w, stageH);
+    this.drawBloom(ctx, w, stageH, bass);
+
+    if (this.mode === "bars") this.drawBars(ctx, w, stageH, freq);
+    else if (this.mode === "wave") this.drawWave(ctx, w, stageH, wave);
+    else this.drawHalo(ctx, w, h, stageH, freq, bass, mid, high, dt, calm);
   }
 
   private stageBottom(h: number): number {
     const deck = document.querySelector(".deck");
     if (!deck) return h;
     const top = deck.getBoundingClientRect().top;
-    return Math.max(160, Math.min(h, top - 16));
+    return Math.max(160, Math.min(h, top - 12));
   }
 
-  private drawStars(ctx: CanvasRenderingContext2D, w: number, h: number, time: number): void {
-    for (const star of this.stars) {
-      const twinkle = 0.65 + Math.sin(time / 500 + star.x * 20) * 0.35;
-      ctx.fillStyle = `rgba(255, 255, 255, ${star.a * twinkle})`;
-      ctx.beginPath();
-      ctx.arc(star.x * w, star.y * h * 0.78, star.r, 0, Math.PI * 2);
-      ctx.fill();
+  private drawGrid(ctx: CanvasRenderingContext2D, w: number, stageH: number): void {
+    ctx.save();
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.045)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const gap = 80;
+    for (let x = gap; x < w; x += gap) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, stageH);
     }
+    for (let y = gap; y < stageH; y += gap) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
-  private drawWash(ctx: CanvasRenderingContext2D, w: number, h: number, bass: number): void {
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.62, 20, w * 0.5, h * 0.62, Math.max(w, h) * 0.62);
-    glow.addColorStop(0, `hsla(${this.hue}, 95%, 58%, ${0.16 + bass * 0.38})`);
-    glow.addColorStop(0.45, `hsla(${(this.hue + 40) % 360}, 90%, 48%, ${0.06 + bass * 0.12})`);
+  private drawBloom(ctx: CanvasRenderingContext2D, w: number, stageH: number, bass: number): void {
+    const glow = ctx.createRadialGradient(
+      w * 0.5,
+      stageH * 0.58,
+      10,
+      w * 0.5,
+      stageH * 0.58,
+      Math.max(w, stageH) * 0.42,
+    );
+    glow.addColorStop(0, `rgba(176, 122, 62, ${0.045 + bass * 0.14})`);
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, w, stageH);
   }
 
-  private drawBars(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    stageH: number,
-    freq: Uint8Array,
-  ): void {
-    const count = Math.max(24, Math.min(72, Math.floor(w / 16)));
-    const gap = 4;
-    const usable = w * 0.88;
-    const bw = usable / count - gap;
+  private drawBars(ctx: CanvasRenderingContext2D, w: number, stageH: number, freq: Uint8Array): void {
+    const count = Math.max(28, Math.min(64, Math.floor(w / 18)));
+    const usable = Math.min(w * 0.72, 880);
+    const slot = usable / count;
     const left = (w - usable) / 2;
-    const floor = stageH - 52;
-    const maxH = Math.max(40, Math.min(h * 0.42, floor - 28));
+    const floor = stageH - 36;
+    const maxH = Math.max(48, Math.min(stageH * 0.46, floor - 72));
+
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, floor + 0.5);
+    ctx.lineTo(left + usable, floor + 0.5);
+    ctx.stroke();
 
     for (let i = 0; i < count; i++) {
       const value = levelAt(freq, i, count);
       const prev = this.peaks[i] ?? 0;
-      const peak = Math.max(value, prev * 0.94);
+      const peak = Math.max(value, prev * 0.92);
       this.peaks[i] = peak;
-      const bh = Math.max(4, value * maxH);
-      const x = left + i * (bw + gap);
-      const hue = (this.hue + i * 4) % 360;
-      const grad = ctx.createLinearGradient(0, floor - bh, 0, floor);
-      grad.addColorStop(0, `hsl(${hue}, 100%, 74%)`);
-      grad.addColorStop(1, `hsl(${(hue + 36) % 360}, 95%, 52%)`);
-      ctx.fillStyle = grad;
-      roundRect(ctx, x, floor - bh, bw, bh, Math.min(8, bw / 2));
-      ctx.fill();
+      const bh = Math.max(1, value * maxH);
+      const x = left + i * slot + slot * 0.5;
+      ctx.strokeStyle = value > 0.62 ? AMBER : BONE;
+      ctx.globalAlpha = 0.35 + value * 0.65;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x, floor);
+      ctx.lineTo(x, floor - bh);
+      ctx.stroke();
 
-      ctx.globalAlpha = 0.28;
-      const reflectH = Math.min(bh * 0.38, Math.max(0, stageH - floor - 8));
-      roundRect(ctx, x, floor + 6, bw, reflectH, Math.min(8, bw / 2));
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      ctx.fillStyle = `hsla(${hue}, 100%, 86%, 0.95)`;
-      const capY = floor - peak * maxH - 6;
-      roundRect(ctx, x, capY, bw, 3, 2);
-      ctx.fill();
+      if (peak > 0.05) {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = AMBER;
+        ctx.fillRect(x - 1.5, floor - peak * maxH - 3, 3, 1.5);
+      }
     }
+    ctx.globalAlpha = 1;
   }
 
-  private drawWave(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    stageH: number,
-    wave: Uint8Array | null,
-    bass: number,
-    mid: number,
-  ): void {
-    const top = 84;
+  private drawWave(ctx: CanvasRenderingContext2D, w: number, stageH: number, wave: Uint8Array | null): void {
+    const top = 96;
     const room = Math.max(80, stageH - top);
-    const midY = top + room * 0.5;
-    const amp = room * (0.34 + bass * 0.06);
-    if (!wave || wave.length < 2) {
-      ctx.strokeStyle = "rgba(122, 240, 255, 0.35)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, midY);
-      ctx.lineTo(w, midY);
-      ctx.stroke();
-      return;
-    }
-    const gain = this.trackWaveGain(wave);
+    const midY = top + room * 0.52;
+    const amp = room * 0.28;
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.16)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    const steps = 240;
+    ctx.moveTo(w * 0.14, midY);
+    ctx.lineTo(w * 0.86, midY);
+    ctx.stroke();
+
+    if (!wave || wave.length < 2) return;
+
+    const gain = this.trackWaveGain(wave);
+    const steps = 280;
+    ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const index = Math.min(wave.length - 1, Math.floor(t * (wave.length - 1)));
       const sample = Math.max(-1, Math.min(1, ((wave[index] - 128) / 128) * gain));
-      const x = t * w;
+      const x = w * 0.08 + t * w * 0.84;
       const y = midY + sample * amp;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = `hsl(${(this.hue + 150) % 360}, 100%, 70%)`;
-    ctx.lineWidth = 3 + mid * 3;
-    ctx.shadowColor = `hsla(${this.hue}, 100%, 60%, 0.9)`;
-    ctx.shadowBlur = 18;
+    ctx.strokeStyle = BONE;
+    ctx.lineWidth = 1.35;
     ctx.stroke();
-    ctx.lineTo(w, midY + amp);
-    ctx.lineTo(0, midY + amp);
-    ctx.closePath();
-    const fill = ctx.createLinearGradient(0, midY - amp, 0, midY + amp);
-    fill.addColorStop(0, `hsla(${this.hue}, 100%, 62%, 0.05)`);
-    fill.addColorStop(0.55, `hsla(${this.hue}, 100%, 60%, 0.28)`);
-    fill.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = fill;
-    ctx.shadowBlur = 0;
-    ctx.fill();
-
-    ctx.globalAlpha = 0.45;
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      let sample = 0;
-      if (wave && wave.length > 1) {
-        const index = Math.min(wave.length - 1, Math.floor((1 - t) * (wave.length - 1)));
-        sample = Math.max(-1, Math.min(1, ((wave[index] - 128) / 128) * gain));
-      }
-      const x = t * w;
-      const y = midY - sample * amp * 0.65;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = `hsl(${(this.hue + 40) % 360}, 100%, 76%)`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
   }
 
-  private drawOrbit(
+  private drawHalo(
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
@@ -249,126 +204,91 @@ export class Visualizer {
     dt: number,
     calm: boolean,
   ): void {
-    const top = 88;
-    const room = Math.max(120, stageH - top);
+    const top = 92;
+    const room = Math.max(140, stageH - top);
     const cx = w * 0.5;
-    const cy = top + room * 0.48;
-    const energy = Math.min(1, bass * 0.55 + mid * 0.7 + high * 0.45);
-    const r = Math.min(w * 0.16, (room * 0.42) / 2.55) * (1 + bass * 0.05);
+    const cy = top + room * 0.46;
+    const energy = Math.min(1, bass * 0.5 + mid * 0.65 + high * 0.35);
+    const r = Math.min(w * 0.13, room * 0.16) * (1 + bass * 0.04);
+
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.rotate(this.spin * 0.15);
 
-    ctx.strokeStyle = `hsla(${this.hue}, 100%, 70%, 0.35)`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.22)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 2.15, 0, Math.PI * 2);
     ctx.stroke();
 
-    const ring = Math.min(48, Math.floor(Math.min(w, h) / 18));
-    for (let i = 0; i < ring; i++) {
-      const value = levelAt(freq, i, ring);
-      const angle = (i / ring) * Math.PI * 2 - Math.PI / 2;
-      const inner = r * 1.45;
-      const outer = inner + 8 + value * r * 0.85;
-      ctx.strokeStyle = `hsl(${(this.hue + i * 6) % 360}, 100%, 66%)`;
-      ctx.lineWidth = Math.max(2, (Math.PI * 2 * inner) / ring - 3);
-      ctx.lineCap = "round";
+    const ticks = Math.min(72, Math.floor(Math.min(w, h) / 14));
+    for (let i = 0; i < ticks; i++) {
+      const value = levelAt(freq, i, ticks);
+      const angle = (i / ticks) * Math.PI * 2;
+      const inner = r * 1.42;
+      const outer = inner + 4 + value * r * 0.7;
+      ctx.strokeStyle = value > 0.55 ? AMBER : "rgba(231, 226, 214, 0.75)";
+      ctx.globalAlpha = 0.3 + value * 0.7;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
       ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
 
-    const head = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
-    head.addColorStop(0, "#ffe7f6");
-    head.addColorStop(0.42, `hsl(${(this.hue + 320) % 360}, 95%, 64%)`);
-    head.addColorStop(1, `hsl(${this.hue}, 80%, 42%)`);
-    ctx.fillStyle = head;
+    ctx.fillStyle = "#0c0d10";
+    ctx.strokeStyle = "rgba(231, 226, 214, 0.55)";
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = `hsla(${(this.hue + 180) % 360}, 90%, 70%, 0.9)`;
-    ctx.lineWidth = Math.max(4, r * 0.07);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.08, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.08, Math.PI * 1.15, Math.PI * -0.15, true);
     ctx.stroke();
 
-    const eyeY = -r * 0.16;
-    const eyeDx = r * 0.33;
-    const eyeRx = r * 0.13;
-    const squint = Math.max(r * 0.045, r * (0.16 - high * 0.08));
-    const look = Math.sin(this.hue / 40) * eyeRx * 0.25;
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = "#1a0c24";
-      ctx.beginPath();
-      ctx.ellipse(side * eyeDx, eyeY, eyeRx, squint, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(side * eyeDx - eyeRx * 0.25 + look, eyeY - squint * 0.25, eyeRx * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const smile = r * (0.1 + mid * 0.34);
-    ctx.fillStyle = "#3a1238";
-    ctx.strokeStyle = "#1a0c24";
-    ctx.lineWidth = Math.max(2, r * 0.035);
+    ctx.fillStyle = AMBER;
+    ctx.globalAlpha = 0.45 + bass * 0.55;
     ctx.beginPath();
-    ctx.ellipse(0, r * 0.28, r * 0.38, smile, 0, 0, Math.PI);
+    ctx.arc(0, 0, Math.max(2, r * (0.06 + bass * 0.12)), 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
+    ctx.globalAlpha = 1;
     ctx.restore();
-    this.spawnParticles(cx, cy, r, energy, calm);
-    this.stepParticles(ctx, dt);
+
+    this.spawnDust(cx, cy, r, energy, calm);
+    this.stepDust(ctx, dt);
   }
 
-  private spawnParticles(cx: number, cy: number, radius: number, energy: number, calm: boolean): void {
-    if (energy < 0.03) return;
-    const budget = calm ? 36 : 160;
-    const births = Math.min(calm ? 1 : 5, Math.ceil(energy * (calm ? 2 : 6)));
-    for (let i = 0; i < births && this.particles.length < budget; i++) {
+  private spawnDust(cx: number, cy: number, radius: number, energy: number, calm: boolean): void {
+    if (energy < 0.04) return;
+    const budget = calm ? 24 : 70;
+    const births = energy > 0.35 ? 2 : 1;
+    for (let i = 0; i < births && this.dust.length < budget; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const dist = radius * (1.55 + Math.random() * 0.35);
-      const speed = 40 + energy * 260;
-      this.particles.push({
+      const dist = radius * (1.7 + Math.random() * 0.8);
+      const speed = 8 + energy * 28;
+      this.dust.push({
         x: cx + Math.cos(angle) * dist,
         y: cy + Math.sin(angle) * dist,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed * 0.75,
+        vy: Math.sin(angle) * speed,
         life: 0,
-        max: 0.8 + Math.random() * 1.3,
-        size: 3.5 + Math.random() * 6,
-        hue: (this.hue + Math.random() * 80) % 360,
+        max: 1.4 + Math.random() * 1.8,
+        size: 1 + Math.random() * 1.6,
       });
     }
   }
 
-  private stepParticles(ctx: CanvasRenderingContext2D, dt: number): void {
-    const next: Particle[] = [];
-    for (const particle of this.particles) {
-      particle.life += dt;
-      if (particle.life >= particle.max) continue;
-      particle.vy += 18 * dt;
-      const spin = 1.4 * dt;
-      const vx = particle.vx * Math.cos(spin) - particle.vy * Math.sin(spin);
-      const vy = particle.vx * Math.sin(spin) + particle.vy * Math.cos(spin);
-      particle.vx = vx;
-      particle.vy = vy;
-      particle.x += particle.vx * dt;
-      particle.y += particle.vy * dt;
-      const fade = 1 - particle.life / particle.max;
-      ctx.fillStyle = `hsla(${particle.hue}, 100%, 68%, ${fade})`;
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, particle.size * fade, 0, Math.PI * 2);
-      ctx.fill();
-      next.push(particle);
+  private stepDust(ctx: CanvasRenderingContext2D, dt: number): void {
+    const next: Dust[] = [];
+    for (const mote of this.dust) {
+      mote.life += dt;
+      if (mote.life >= mote.max) continue;
+      mote.x += mote.vx * dt;
+      mote.y += mote.vy * dt;
+      const fade = 1 - mote.life / mote.max;
+      ctx.fillStyle = `rgba(224, 176, 114, ${fade * 0.85})`;
+      ctx.fillRect(mote.x, mote.y, mote.size, mote.size);
+      next.push(mote);
     }
-    this.particles = next;
+    this.dust = next;
   }
 
   private trackWaveGain(wave: Uint8Array): number {
@@ -377,8 +297,8 @@ export class Visualizer {
       const deviation = Math.abs(wave[i] - 128);
       if (deviation > peak) peak = deviation;
     }
-    const desired = Math.min(12, 108 / Math.max(peak, 4));
-    const follow = desired > this.waveScale ? 0.45 : 0.08;
+    const desired = Math.min(8, 96 / Math.max(peak, 6));
+    const follow = desired > this.waveScale ? 0.35 : 0.06;
     this.waveScale += (desired - this.waveScale) * follow;
     return this.waveScale;
   }
@@ -394,9 +314,7 @@ function band(freq: Uint8Array, start: number, end: number): number {
 }
 
 function levelAt(freq: Uint8Array, index: number, count: number): number {
-  if (freq.length < 8) {
-    return 0.18 + Math.sin(index * 0.7 + performance.now() / 400) * 0.08;
-  }
+  if (freq.length < 8) return 0.08;
   const min = Math.log(2);
   const max = Math.log(freq.length);
   const start = Math.max(1, Math.floor(Math.exp(min + ((max - min) * index) / count)));
@@ -408,24 +326,6 @@ function levelAt(freq: Uint8Array, index: number, count: number): number {
     n++;
   }
   const avg = n ? sum / n / 255 : 0;
-  const tilt = 1 + (index / count) * 0.9;
+  const tilt = 1 + (index / count) * 0.75;
   return Math.min(1, Math.pow(avg * tilt, 0.9));
-}
-
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): void {
-  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + width, y, x + width, y + height, r);
-  ctx.arcTo(x + width, y + height, x, y + height, r);
-  ctx.arcTo(x, y + height, x, y, r);
-  ctx.arcTo(x, y, x + width, y, r);
-  ctx.closePath();
 }
