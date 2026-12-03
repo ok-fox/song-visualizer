@@ -47,13 +47,15 @@ export class Visualizer {
   private waveScale = 3;
   private last = 0;
   private spin = 0.4;
-  private yaw = 0.62;
-  private pitch = 0.2;
-  private dist = 4.6;
+  private yaw = 0.2;
+  private pitch = 0.16;
+  private dist = 5.4;
   private velYaw = 0;
   private velPitch = 0;
   private dragging = false;
-  private userMoved = false;
+  private pilot = true;
+  private handsOff = 0;
+  private auto = 0;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
   private pinchDist = 4.6;
@@ -94,7 +96,8 @@ export class Visualizer {
       if (event.pointerType === "mouse" && event.button !== 0) return;
       this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       canvas.setPointerCapture(event.pointerId);
-      this.userMoved = true;
+      this.pilot = false;
+      this.handsOff = 0;
       this.velYaw = 0;
       this.velPitch = 0;
       this.dragging = this.pointers.size === 1;
@@ -140,10 +143,53 @@ export class Visualizer {
       (event) => {
         event.preventDefault();
         this.dist = clamp(this.dist + event.deltaY * 0.003, 2.5, 9);
-        this.userMoved = true;
+        this.pilot = false;
+        this.handsOff = 0;
       },
       { passive: false },
     );
+  }
+
+  private fly(dt: number, calm: boolean): void {
+    this.yaw += this.velYaw;
+    this.pitch = clamp(this.pitch + this.velPitch, -0.25, 1.15);
+    this.velYaw *= 0.92;
+    this.velPitch *= 0.92;
+    if (calm) return;
+    this.auto += dt;
+    if (!this.pilot) {
+      this.handsOff += dt;
+      const coasting = Math.abs(this.velYaw) > 0.0008 || Math.abs(this.velPitch) > 0.0008;
+      if (this.handsOff < 2.6 || coasting) return;
+      this.pilot = true;
+    }
+    const goal = this.shot(this.mode, this.auto);
+    const k = 1 - Math.exp(-dt * 1.35);
+    this.yaw = lerpAngle(this.yaw, goal.yaw, k);
+    this.pitch = clamp(lerp(this.pitch, goal.pitch + this.bass * 0.05, k), -0.2, 1.05);
+    this.dist = clamp(lerp(this.dist, goal.dist - this.bass * 0.4, k), 2.6, 8.8);
+  }
+
+  private shot(mode: VizMode, t: number): { yaw: number; pitch: number; dist: number } {
+    if (mode === "bars") {
+      return {
+        yaw: 0.2 + t * 0.22,
+        pitch: 0.16 + Math.sin(t * 0.17) * 0.24,
+        dist: 5.5 + Math.sin(t * 0.23) * 2.35,
+      };
+    }
+    if (mode === "wave") {
+      return {
+        yaw: -0.35 + t * 0.16,
+        pitch: 0.06 + Math.sin(t * 0.2) * 0.22,
+        dist: 4.4 + Math.sin(t * 0.31) * 1.85,
+      };
+    }
+    return {
+      yaw: t * 0.3,
+      pitch: 0.24 + Math.sin(t * 0.18) * 0.32,
+      dist: 4.7 + Math.sin(t * 0.27) * 2.45,
+    };
   }
 
   private pointerGap(): number {
@@ -172,13 +218,7 @@ export class Visualizer {
     const stageH = this.stageBottom(h);
     this.viewH = stageH;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!this.dragging) {
-      this.yaw += this.velYaw;
-      this.pitch = clamp(this.pitch + this.velPitch, -0.25, 1.15);
-      this.velYaw *= 0.9;
-      this.velPitch *= 0.9;
-      if (!calm && !this.userMoved) this.yaw += dt * (0.06 + this.bass * 0.1);
-    }
+    if (!this.dragging && this.pointers.size === 0) this.fly(dt, calm);
     this.spin += dt * (calm ? 0.03 : 0.12 + this.mid * 0.2 + this.high * 0.15);
 
     const sample = this.engine.audible ? this.engine.sample() : null;
@@ -595,6 +635,17 @@ function chromaOf(freq: Uint8Array, sampleRate: number): { bins: number[]; root:
 
 function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let delta = (b - a) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return a + delta * t;
 }
 
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
