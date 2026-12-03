@@ -4,9 +4,9 @@ A small, fully client-side music visualizer. Drop in an MP3, pick a file, or use
 
 Three modes:
 
-- **Bars** — logarithmic frequency bars with peaks and a reflection
-- **Wave** — a glowing waveform
-- **Orbit** — a bass-pulsing face with a ring of bins and particles
+- **Field** — thin frequency marks and a held peak
+- **Trace** — one waveform line
+- **Halo** — a ring of the same signal around a dark core
 
 ## Run it
 
@@ -42,4 +42,4 @@ Vercel’s Vite preset detects this repo, runs `npm run build`, and publishes `d
 - **Play / Pause** and the seek bar control the current file. Space does the same when focus is not in the seek bar.
 - **Choose MP3** or drag-and-drop replaces the current track.
 - **Mic** uses `getUserMedia` as the analyser source. The microphone is not sent anywhere. Seeking is disabled while it is live, and the mic is not played back through the speakers.
-- **Bars**, **Wave**, and **Orbit** switch the drawing mode.
+- **Field**, **Trace**, and **Halo** switch the drawing mode.

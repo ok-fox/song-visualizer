@@ -9,8 +9,8 @@ export class AudioEngine {
   private wave: Uint8Array<ArrayBuffer> | null = null;
   private blobUrl: string | null = null;
   private routing: "none" | "file" | "mic" = "none";
-  private trackLabel = "Drop an MP3, or play the example.";
-  label = "Drop an MP3, or play the example.";
+  private trackLabel = "Drop a file, or play the housed signal.";
+  label = "Drop a file, or play the housed signal.";
 
   constructor() {
     this.audio.loop = true;

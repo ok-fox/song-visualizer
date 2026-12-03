@@ -41,7 +41,6 @@ function syncLabels(): void {
   toggleButton.dataset.state = playing ? "pause" : "play";
   toggleButton.setAttribute("aria-label", playing ? "Pause" : "Play");
   micButton.setAttribute("aria-pressed", engine.isMic ? "true" : "false");
-  micButton.textContent = engine.isMic ? "Mic on" : "Mic";
   seek.disabled = engine.isMic;
   if (engine.isMic) time.textContent = "Live";
 }
@@ -103,7 +102,6 @@ micButton.addEventListener("click", () => {
 loopButton.addEventListener("click", () => {
   engine.audio.loop = !engine.audio.loop;
   loopButton.setAttribute("aria-pressed", engine.audio.loop ? "true" : "false");
-  loopButton.textContent = engine.audio.loop ? "Loop on" : "Loop off";
 });
 
 for (const button of modeButtons) {

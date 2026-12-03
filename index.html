@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07060f" />
+    <meta name="theme-color" content="#07080a" />
     <title>Song Visualizer</title>
     <meta
       name="description"
-      content="A client-side music visualizer. Drop an MP3 or play the example and watch the sound."
+      content="A quiet, client-side music visualizer. Drop an audio file or play the housed example."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -22,19 +22,19 @@
     <canvas id="stage" aria-hidden="true"></canvas>
 
     <div id="drop" hidden>
-      <p>Drop to play</p>
+      <p>Release</p>
     </div>
 
     <header class="top">
       <div class="brand">
-        <p class="kicker">Client-side · nothing uploaded</p>
+        <p class="kicker">Receiver · local only</p>
         <h1>Song Visualizer</h1>
-        <p id="now" class="now">Drop an MP3, or play the example.</p>
+        <p id="now" class="now">Drop a file, or play the housed signal.</p>
       </div>
       <div class="modes" role="group" aria-label="Visual mode">
-        <button type="button" data-mode="bars" aria-pressed="true">Bars</button>
-        <button type="button" data-mode="wave" aria-pressed="false">Wave</button>
-        <button type="button" data-mode="orbit" aria-pressed="false">Orbit</button>
+        <button type="button" data-mode="bars" aria-pressed="true">Field</button>
+        <button type="button" data-mode="wave" aria-pressed="false">Trace</button>
+        <button type="button" data-mode="orbit" aria-pressed="false">Halo</button>
       </div>
     </header>
 
@@ -49,16 +49,16 @@
         <span id="time">0:00 / 0:00</span>
       </div>
       <div class="row">
-        <label class="btn">
-          Choose MP3
+        <label class="btn" title="Choose an audio file">
+          File
           <input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" />
         </label>
         <button id="mic" class="btn" type="button" aria-pressed="false">Mic</button>
-        <button id="loop" class="btn" type="button" aria-pressed="true">Loop on</button>
+        <button id="loop" class="btn" type="button" aria-pressed="true">Loop</button>
       </div>
       <p id="status" class="status" role="status"></p>
       <p class="credit">
-        Example: “Strut” by Chasersgaming ·
+        Housed signal: “Strut” by Chasersgaming ·
         <a href="https://opengameart.org/content/strut">CC0</a>
       </p>
     </main>
