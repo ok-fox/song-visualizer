@@ -64,7 +64,7 @@ export class AudioEngine {
   }
 
   async playExample(): Promise<void> {
-    await this.playUrl(`${import.meta.env.BASE_URL}example.mp3`, "Dissociate — Noah Faux");
+    await this.playUrl(`${import.meta.env.BASE_URL}example.mp3`, "dissociate (instrumental) — noah faux");
   }
 
   async playFile(file: File): Promise<void> {

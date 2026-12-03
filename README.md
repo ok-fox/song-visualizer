@@ -28,7 +28,7 @@ Vercel’s Vite preset detects this repo, runs `npm run build`, and publishes `d
 
 ## Example track
 
-**Dissociate** (instrumental) by Noah Faux
+**dissociate** (instrumental) by noah faux
 
 - File: `public/example.mp3` (about 5.6 MB, 4:04)
 - Play starts this track when nothing else is loaded. It loops until you turn **Loop** off.
