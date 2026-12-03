@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07060f" />
+    <title>Song Visualizer</title>
+    <meta
+      name="description"
+      content="A client-side music visualizer. Drop an MP3 or play the example and watch the sound."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-hidden="true"></canvas>
+
+    <div id="drop" hidden>
+      <p>Drop to play</p>
+    </div>
+
+    <header class="top">
+      <div class="brand">
+        <p class="kicker">Client-side · nothing uploaded</p>
+        <h1>Song Visualizer</h1>
+        <p id="now" class="now">Drop an MP3, or play the example.</p>
+      </div>
+      <div class="modes" role="group" aria-label="Visual mode">
+        <button type="button" data-mode="bars" aria-pressed="true">Bars</button>
+        <button type="button" data-mode="wave" aria-pressed="false">Wave</button>
+        <button type="button" data-mode="orbit" aria-pressed="false">Orbit</button>
+      </div>
+    </header>
+
+    <main class="deck">
+      <button id="example" class="cta" type="button">Play example</button>
+      <div class="transport">
+        <button id="toggle" class="play" type="button">Play</button>
+        <label class="seek-label">
+          <span class="sr">Seek</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
+        </label>
+        <span id="time">0:00 / 0:00</span>
+      </div>
+      <div class="row">
+        <label class="btn">
+          Choose MP3
+          <input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" />
+        </label>
+        <button id="mic" class="btn" type="button" aria-pressed="false">Mic</button>
+        <button id="loop" class="btn" type="button" aria-pressed="true">Loop on</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <p class="credit">
+        Example: “Strut” by Chasersgaming ·
+        <a href="https://opengameart.org/content/strut">CC0</a>
+      </p>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
